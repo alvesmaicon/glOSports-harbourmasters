@@ -7,14 +7,16 @@ KEEP="2ship2harkinian.json imgui.ini saves presets randomizer"
 TAKES="the N64 USA version (1.0) or the GameCube USA one"
 . ./common.sh
 
-# mm.o2r by ZAPD, as the game calls it: in a folder in memory with a link to assets/, for the empty folders that it makes
+# mm.o2r by ZAPD, as the game calls it, less 5,000 harmless warnings in the log: in a folder in memory with a link to
+# assets/, for the empty folders that it makes
 take_out() {
     _tmp=/tmp/$PORT-extract
     rm -rf "$_tmp"
     mkdir -p "$_tmp" && ln -s "$app/assets" "$_tmp/assets" && cd "$_tmp" || return 1
     export ZAPD_PROGRESS=1
     spare "$app/zapd" ed -i "assets/xml/$2" -b "$1" -fl assets/filelists -gsf 0 \
-        -rconf "assets/Config_$2.xml" -se OTR --otrfile "$work/out/mm.o2r" --portVer @TAG@ -o placeholder -osf placeholder
+        -rconf "assets/Config_$2.xml" -se OTR --otrfile "$work/out/mm.o2r" --portVer @TAG@ -o placeholder -osf placeholder \
+        -Wno-hardcoded-pointer
     _code=$?
     cd "$app" && rm -rf "$_tmp"
     return $_code
