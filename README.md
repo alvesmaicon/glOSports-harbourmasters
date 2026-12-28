@@ -11,8 +11,8 @@ Status: work in progress. The Zelda ports have been played on a GA36-MB (A33) an
 Each port is an app for goodluckOS's App Installer, in the launcher's row with the restart and power off buttons; on an image without it, see below.
 
 1. **The port.** Download `ShipOfHarkinian-*.zip`, `2Ship2Harkinian-*.zip` or `Ghostship-*.zip` from [Releases](https://github.com/alvesmaicon/glOSports-harbourmasters/releases), copy it to the `apps` folder of the console's HOME and install it in the App Installer. It shows up in the launcher.
-2. **Your ROM.** Copy it to HOME, as a `.z64`, `.n64` or `.v64` file or a zip of one. Ship of Harkinian takes N64 1.0 to 1.2 or PAL, GameCube or Master Quest; 2 Ship 2 Harkinian the N64 USA version (1.0) or the GameCube USA one; Ghostship the N64 USA or Japan version. The app knows the version by the CRC in the ROM's header (`app/<port>/roms.txt`); the game checks the whole file.
-3. **On the console,** open the game. The first time, the launcher finds your ROM in HOME and starts the game with it: the game makes its assets from it by itself, in its ROM Extraction window, then starts. Ghostship's are made before it opens, on the launcher's own screen, in about half a minute. Without a ROM it takes, a screen says what to copy.
+2. **Your ROM.** Copy it to HOME, as a `.z64`, `.n64` or `.v64` file or a zip of one. Ship of Harkinian takes N64 1.0 to 1.2 or PAL, GameCube or Master Quest; 2 Ship 2 Harkinian the N64 USA version (1.0) or the GameCube USA one; Ghostship the N64 USA or Japan version. The app knows the version by the CRC in the ROM's header (`app/<port>/roms.txt`); the extraction checks the whole file.
+3. **On the console,** open the game. The first time, the launcher finds your ROM in HOME and makes the game's assets from it, on a screen that shows how far it has got; then the game starts. Super Mario 64 takes about half a minute, the Zeldas a few minutes. Without a ROM it takes, a screen says what to copy.
 
 **Without the App Installer** (it is not in every goodluckOS image yet): unzip each zip into the `apps` folder of HOME, so that there is `HOME/apps/ShipOfHarkinian`, `HOME/apps/2Ship2Harkinian` or `HOME/apps/Ghostship`, add the game to `HOME/apps.puppy` and restart the console, since the launcher reads that file when it starts. The launcher script needs its own folder as the working directory:
 
@@ -66,9 +66,9 @@ GL_JOBS=3 ./build.sh oot game     # the armhf binary, out/soh/soh.elf (~40 min o
 | `build.sh`, `Dockerfile` | the build, in the `glosports-harbourmasters` image; sources and build trees in the `harbourmasters-work` volume |
 | `patches/lus`, `patches/lus-ghostship` | libultraship: the OpenGL ES 2 renderer, 32-bit heap pointers; Ghostship's is newer and has its own versions of them |
 | `patches/soh`, `patches/2ship`, `patches/ghostship` | the ports: Torch's command line, the mixer's NEON on 32-bit ARM, audio, SoH on to the game after extracting and its aiming axes in Settings > Controls; Ghostship's build without the mods' compiler |
-| `patches/torch`, `patches/torch-program` | Torch, which takes the assets out of the ROM: less memory; as Ghostship's separate program, its progress for the launcher's screen and ROMs in any byte order |
-| `app/` | `common.sh` (finds the ROM, starts the game with it the first time), and per port its launcher, `app.puppy`, `roms.txt`, first settings (480p, bilinear, the cartridge's look, the menu on SELECT) and own icon (`tools/icons.py`) |
-| `native/setup.c` | the first start's screen: Ghostship's extraction, or what to copy when there is no ROM to take (SDL2, Pixelify Sans, from glOSports-stardew) |
+| `patches/torch`, `patches/torch-program`, `patches/zapd` | Torch (Ship of Harkinian, Ghostship) and ZAPD (2 Ship 2 Harkinian), which take the assets out of the ROM as programs of their own: less memory, the progress for the launcher's screen, ROMs in any byte order (Ship of Harkinian's Torch has these two in `patches/soh`) |
+| `app/` | `common.sh` (finds the ROM, makes the assets from it the first time, starts the game), and per port its launcher, `app.puppy`, `roms.txt`, first settings (480p, bilinear, the cartridge's look, the menu on SELECT) and own icon (`tools/icons.py`) |
+| `native/setup.c` | the first start's screen: the extraction, or what to copy when there is no ROM to take (SDL2, Pixelify Sans, from glOSports-stardew) |
 | `cmake/2ship-deps.cmake` | tinyxml2 and spdlog for 2 Ship 2 Harkinian and Ghostship, built static |
 | `tools/` | `perf.sh` (CPU per thread and GPU on the console), `cover.py` (launcher covers from your own art) |
 

@@ -1,0 +1,79 @@
+diff --git a/soh/assets/tools/torch-cli/main.cpp b/soh/assets/tools/torch-cli/main.cpp
+index bc2a3d14..1d792127 100644
+--- a/soh/assets/tools/torch-cli/main.cpp
++++ b/soh/assets/tools/torch-cli/main.cpp
+@@ -5,10 +5,15 @@
+ // CLI, so this supplies the entry point. It calls the same SohTorch::Extract the game does.
+ 
+ #include <algorithm>
++#include <atomic>
++#include <chrono>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <filesystem>
++#include <fstream>
++#include <iterator>
+ #include <string>
++#include <thread>
+ #include <vector>
+ 
+ #include "TorchExtract.h"
+@@ -52,6 +57,46 @@ static std::vector<std::string> CollectRoms(const std::vector<std::string>& args
+     return roms;
+ }
+ 
++// A .v64 (byte-swapped) or .n64 (little-endian) dump in the .z64 order that the hashes and offsets are for
++static void ToBigEndian(std::vector<uint8_t>& rom) {
++    if (rom.size() < 4 || rom.size() % 4 != 0) {
++        return;
++    }
++    const bool v64 = rom[0] == 0x37 && rom[1] == 0x80;
++    const bool n64 = rom[0] == 0x40 && rom[1] == 0x12;
++    for (size_t i = 0; (v64 || n64) && i < rom.size(); i += 4) {
++        if (n64) {
++            std::swap(rom[i], rom[i + 3]);
++            std::swap(rom[i + 1], rom[i + 2]);
++        } else {
++            std::swap(rom[i], rom[i + 1]);
++            std::swap(rom[i + 2], rom[i + 3]);
++        }
++    }
++}
++
++// The extraction, with how many files of how many are done for a launcher's screen
++static std::string Extract(std::vector<uint8_t> rom, const std::string& src, const std::string& dest,
++                           const std::string& version) {
++    if (std::getenv("TORCH_PROGRESS") == nullptr) {
++        return SohTorch::Extract(std::move(rom), src, dest, version, nullptr);
++    }
++    const size_t total = SohTorch::CountAssetFiles(src);
++    std::atomic<size_t> done = 0;
++    std::atomic<bool> over = false;
++    std::thread report([&] {
++        while (!over) {
++            printf("P %zu %zu\n", done.load(), total);
++            fflush(stdout);
++            std::this_thread::sleep_for(std::chrono::milliseconds(500));
++        }
++    });
++    const std::string archive = SohTorch::Extract(std::move(rom), src, dest, version, &done);
++    over = true;
++    report.join();
++    return archive;
++}
++
+ int main(int argc, char** argv) {
+     std::string src, dest, version;
+     std::vector<std::string> romArgs;
+@@ -98,7 +143,10 @@ int main(int argc, char** argv) {
+ 
+     for (const auto& rom : roms) {
+         // A fresh extraction per ROM; torch names the archive from config.yml.
+-        const std::string archive = SohTorch::Extract(rom, src, dest, version, nullptr);
++        std::ifstream in(rom, std::ios::binary);
++        std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
++        ToBigEndian(data);
++        const std::string archive = Extract(std::move(data), src, dest, version);
+         if (archive.empty()) {
+             fprintf(stderr, "failed to extract %s\n", rom.c_str());
+             return 1;

@@ -1,7 +1,7 @@
 # common.sh: what the apps' launchers share, sourced in the app's folder once they set PORT (soh, 2ship, ghostship), ELF, TITLE,
 # O2RS (the archives a ROM makes), CONFIG (the port's settings file) and KEEP (what of an older HOME/ports/<port> is
-# the player's). The game makes its assets from the player's ROM by itself, in its ROM Extraction window, when it is
-# started with the ROM: this finds the ROM in HOME first (by the CRC in its header, the version the port reads), or the
+# the player's). The game's assets come from the player's ROM: this finds it in HOME (by the CRC in its header, the
+# version the port reads) and the port's take_out() makes them on the setup screen, before the game opens; or it takes the
 # assets of an install from before the App Installer. Saves, settings and assets live in HOME/.config/<port>, outside
 # the app, as Luanti's worlds and Stardew Valley's saves do: an uninstall keeps them, and a new install needs no ROM.
 app=$(pwd)
@@ -77,9 +77,50 @@ rom_line() {
     grep -i "^$_c " "$app/roms.txt"
 }
 
+# a program that the system stops first if the memory runs out, not the launcher
+spare() {
+    sh -c 'echo 900 > /proc/self/oom_score_adj; exec "$@"' sh "$@"
+}
+
+# the assets from the ROM $1, of version $2, on the setup screen. The port's take_out() gets both and writes them into
+# $work/out, with "P <done> <total>" lines for the screen; the rest that it prints goes to the log
+extract() {
+    work=$data/extract
+    rm -rf "$work"
+    mkdir -p "$work/out"
+    {
+        say T "$TITLE"
+        say U "Getting your game ready"
+        say S "Taking the game out of your ROM"
+        { take_out "$1" "$2" 2>&1; echo $? > "$work/exit"; } | {
+            _p=
+            while IFS= read -r _l; do case $_l in "P "*) _p=$_l; echo "$_l" ;; *) echo "$_l" >&3 ;; esac; done
+            echo "last progress: $_p" >&3
+        } 3>> "$HOME/logs/$PORT-import.log"
+        _rc=$(cat "$work/exit")
+        echo "$(date '+%F %T') extraction: exit $_rc" >> "$HOME/logs/$PORT-import.log"
+        sync
+        for _o in $O2RS; do
+            [ "$_rc" != 0 ] || [ ! -s "$work/out/$_o" ] || mv "$work/out/$_o" "$data/"
+        done
+        sync
+        if ready; then
+            say D "Your game is ready!"
+        else
+            case $_rc in
+                137) say E "The memory ran out. Restart the console and open this again." ;;
+                *) say E "The game could not be taken out of the ROM. The log is HOME/logs/%s." "$PORT-import.log" ;;
+            esac
+            say W "Press any button to go back"
+        fi
+    } | "$app/setup" "$app/fonts/PixelifySans.ttf" > /dev/null
+    rm -rf "$work"
+    ready
+}
+
 # the first ROM in HOME the port takes, as "<roms.txt line>|<file>|<entry in the zip, or nothing>": loose ROMs
 # anywhere but apps and the hidden folders, zips in HOME itself and in any n64 folder; a zipped one is unpacked into
-# the data folder for the game, and removed once it is done
+# the data folder for the extraction, and removed once it is done
 find_rom() {
     _r=$(find "$HOME" -maxdepth 5 \( -path "$HOME/.*" -o -path "$HOME/apps" \) -prune -o -type f \( -name '*.z64' -o \
             -name '*.Z64' -o -name '*.n64' -o -name '*.N64' -o -name '*.v64' -o -name '*.V64' \) -print 2>/dev/null |
@@ -98,21 +139,21 @@ find_rom() {
     return 1
 }
 
-# the game, its output in the log; arguments go to it (a ROM to extract)
+# the game, its output in the log
 play() {
     [ -f "$data/$CONFIG" ] || cp "$app/defaults.json" "$data/$CONFIG"
     [ -f "$data/env" ] && { set -a; . "$data/env"; set +a; }
     {
         date
         grep -E "MemTotal|MemAvailable|SwapFree|Shmem:" /proc/meminfo
-        cd "$app" && "./$ELF" "$@"
+        cd "$app" && "./$ELF"
         echo "exit $?"
         grep -E "MemAvailable|SwapFree" /proc/meminfo
     } > "$log" 2>&1
 }
 
 start() {
-    # a zipped ROM unpacked for an extraction: closing the game from its menu ends this script with it
+    # a zipped ROM unpacked for an extraction that was cut short
     rm -f "$data"/rom.*
     # an install from before the App Installer: its assets, settings and saves
     _old=$HOME/ports/$PORT
@@ -133,11 +174,9 @@ start() {
         _rom=$data/rom.${_entry##*.}
         unzip -p "$_file" "$_entry" > "$_rom" || { rm -f "$_rom"; fail "The ROM in %s could not be unpacked: is the zip whole?" "${_file##*/}"; }
     fi
-    # the port's own part of the extraction, for this ROM's version (soh: Torch's yml, one folder of many)
-    command -v prepare > /dev/null && prepare "$(echo "$_line" | cut -d ' ' -f 2)"
     echo "$(date '+%F %T') extracting $_file${_entry:+ ($_entry)}: $_line" >> "$HOME/logs/$PORT-import.log"
-    # the port's own extraction, before the game opens (ghostship), or the game's
-    if command -v extract > /dev/null; then extract "$_rom" "$(echo "$_line" | cut -d ' ' -f 2)" && play
-    else play "$_rom"; fi
+    extract "$_rom" "$(echo "$_line" | cut -d ' ' -f 2)"
+    _made=$?
     rm -f "$data"/rom.*
+    [ $_made != 0 ] || play
 }

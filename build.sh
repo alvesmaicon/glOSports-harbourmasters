@@ -6,7 +6,7 @@
 #   ./build.sh [oot|mm|sm64] libs      the libraries it needs that goodluckOS lacks, into libs/
 #   ./build.sh [oot|mm|sm64] pack      launcher and assets/ into the folder, and <port>.tar for HOME/ports
 #   ./build.sh [oot|mm|sm64] app       the App Installer's zip, out/<App>-<version>.zip, from out/<port> (game, assets and
-#                                      libs first): no game in it; the player's ROM is extracted on the console, by the game.
+#                                      libs first): no game in it; the player's ROM is extracted on the console.
 #                                      APP_VERSION: default git describe
 #   ./build.sh [oot|mm|sm64] native    the same game for this machine (64-bit), in out/native/<port>
 #   ./build.sh [oot|mm|sm64] shot [s]  the binary under qemu-arm on Xvfb (llvmpipe, GLES2), screenshots in out/shots/<port>
@@ -50,6 +50,8 @@ case $GAME in
         DEPS="-DCMAKE_PROJECT_Ghostship_INCLUDE=$HERE/cmake/2ship-deps.cmake -DENABLE_SCRIPTING=OFF -DUSE_SATELLA=OFF -DUSE_NETWORKING=OFF
             -DCMAKE_POLICY_DEFAULT_CMP0126=NEW" ;;
 esac
+EXTRACTOR=torch
+[ $GAME != mm ] || EXTRACTOR=zapd
 OUT=/repo/out/$PORT
 ROMS=/repo/out/roms/$GAME
 ARMFLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
@@ -68,6 +70,7 @@ source_tree() {
     apply_patches "$SRC/libultraship" "${LUS[@]}"
     case $GAME in
         oot) apply_patches "$SRC/torch" "$HERE"/patches/torch/*.patch ;;
+        mm) apply_patches "$SRC/ZAPDTR" "$HERE"/patches/zapd/*.patch ;;
         sm64) apply_patches "$SRC/Torch" "$HERE"/patches/torch/*.patch "$HERE"/patches/torch-program/*.patch ;;
     esac
 }
@@ -184,11 +187,16 @@ game() {
     cmake --build "$BLD/armhf" -j "$JOBS" --target $TARGET -- -k 0
     cp "$BLD/armhf/$ELF" "$OUT/"
     arm-linux-gnueabihf-strip "$OUT/$(basename $ELF)"
-    if [ $GAME = sm64 ]; then
-        torch "$BLD/torch-armhf" -DCMAKE_TOOLCHAIN_FILE="$COMMON/armhf.cmake" -DCMAKE_C_FLAGS="$ARMFLAGS" -DCMAKE_CXX_FLAGS="$ARMFLAGS"
-        cp "$BLD/torch-armhf/torch" "$OUT/"
-        arm-linux-gnueabihf-strip "$OUT/torch"
-    fi
+    # the program that takes the game out of the ROM on the console, before it opens
+    case $GAME in
+        oot) cmake --build "$BLD/armhf" -j "$JOBS" --target soh-torch
+            cp "$BLD/armhf/soh-torch" "$OUT/torch" ;;
+        mm) cmake --build "$BLD/armhf" -j "$JOBS" --target ZAPD
+            cp "$BLD/armhf/ZAPD/ZAPD.out" "$OUT/zapd" ;;
+        sm64) torch "$BLD/torch-armhf" -DCMAKE_TOOLCHAIN_FILE="$COMMON/armhf.cmake" -DCMAKE_C_FLAGS="$ARMFLAGS" -DCMAKE_CXX_FLAGS="$ARMFLAGS"
+            cp "$BLD/torch-armhf/torch" "$OUT/" ;;
+    esac
+    arm-linux-gnueabihf-strip "$OUT/$EXTRACTOR"
 }
 
 # Both ports refuse to start without an assets/ folder beside the binary, even with their o2r ready; the full
@@ -215,8 +223,7 @@ SYSTEM_LIBS=" ld-linux-armhf.so.3 libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0
 
 # Copy each NEEDED library (and its own NEEDED, recursively) that goodluckOS doesn't ship
 libs() {
-    local queue=("$OUT/$(basename $ELF)") seen=" " f lib path
-    [ $GAME != sm64 ] || queue+=("$OUT/torch")
+    local queue=("$OUT/$(basename $ELF)" "$OUT/$EXTRACTOR") seen=" " f lib path
     rm -rf "$OUT/libs"; mkdir -p "$OUT/libs"
     while [ ${#queue[@]} -gt 0 ]; do
         f=${queue[0]}; queue=("${queue[@]:1}")
@@ -273,20 +280,21 @@ build_app() {
     local folder a v bad zip f
     case $GAME in oot) folder=ShipOfHarkinian ;; mm) folder=2Ship2Harkinian ;; sm64) folder=Ghostship ;; esac
     a=/repo/out/app/$folder
-    [ -f "$OUT/$(basename $ELF)" ] && [ -d "$OUT/libs" ] || { echo "no out/$PORT: ./build.sh $GAME game, assets and libs first"; exit 1; }
+    [ -f "$OUT/$(basename $ELF)" ] && [ -f "$OUT/$EXTRACTOR" ] && [ -d "$OUT/libs" ] || { echo "no out/$PORT: ./build.sh $GAME game, assets and libs first"; exit 1; }
     rm -rf "$a"
     mkdir -p "$a/assets" "$a/licenses"
-    cp "$OUT/$(basename $ELF)" "$OUT/$PORT.o2r" "$a/"
+    cp "$OUT/$(basename $ELF)" "$OUT/$EXTRACTOR" "$OUT/$PORT.o2r" "$a/"
     cp -r "$OUT/libs" "$a/"
     cp -r "$HERE/app/fonts" "$HERE/app/common.sh" "$HERE/app/$PORT/." "$a/"
+    sed -i "s/@TAG@/$TAG/" "$a/$PORT.sh"
     case $GAME in
         mm) cp -r "$SRC/mm/assets/extractor/." "$a/assets/"
-            cp -r "$SRC/mm/assets/xml" "$a/assets/" ;;
+            cp -r "$SRC/mm/assets/xml" "$a/assets/"
+            cp "$SRC/ZAPDTR/LICENSE" "$a/licenses/LICENSE.zapd.txt" ;;
         oot) cp "$SRC/soh/assets/yml/config.yml" "$a/assets/"
+            cp "$SRC/torch/LICENSE" "$a/licenses/LICENSE.torch.txt"
             (cd "$SRC/soh/assets/yml" && rm -f "$a/assets-yml.zip" && zip -q -r -9 "$a/assets-yml.zip" . -x config.yml) ;;
-        sm64) cp "$OUT/torch" "$a/"
-            cp "$SRC/Torch/LICENSE" "$a/licenses/LICENSE.torch.txt"
-            sed -i "s/@TAG@/$TAG/" "$a/ghostship.sh"
+        sm64) cp "$SRC/Torch/LICENSE" "$a/licenses/LICENSE.torch.txt"
             (cd "$SRC" && zip -q -r -9 "$a/assets/ymls.zip" config.yml assets/ymls) ;;
     esac
     arm-linux-gnueabihf-gcc $ARMFLAGS -O2 -Wall -D_REENTRANT -I/usr/include/SDL2 "$HERE/native/setup.c" -o "$a/setup" \

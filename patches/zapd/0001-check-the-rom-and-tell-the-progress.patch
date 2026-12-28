@@ -1,0 +1,64 @@
+diff --git a/ZAPD/ExecutableMain.cpp b/ZAPD/ExecutableMain.cpp
+index 102f2af..36a8ec9 100644
+--- a/ZAPD/ExecutableMain.cpp
++++ b/ZAPD/ExecutableMain.cpp
+@@ -1,9 +1,58 @@
+ #include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <atomic>
++#include <chrono>
++#include <fstream>
++#include <iterator>
++#include <thread>
++#include <vector>
++#include "Utils/BitConverter.h"
+ 
+ extern "C" int zapd_main(int argc, char* argv[]);
+ extern "C" int zapd_report(int argc, char* argv[], std::atomic<size_t>* extractCount, std::atomic<size_t>* totalExtract);
+ 
++// The game's own check of the ROM (2ship's Extract.cpp): the CRC32C of the two it can take apart
++static bool KnownRom(const char* path) {
++    std::ifstream in(path, std::ios::binary);
++    std::vector<uint8_t> rom((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
++    uint32_t table[256], crc = 0xFFFFFFFF;
++
++    BitConverter::RomToBigEndian(rom.data(), rom.size());
++    for (uint32_t i = 0; i < 256; i++) {
++        table[i] = i;
++        for (int bit = 0; bit < 8; bit++)
++            table[i] = (table[i] >> 1) ^ ((table[i] & 1) ? 0x82F63B78 : 0);
++    }
++    for (uint8_t byte : rom)
++        crc = (crc >> 8) ^ table[(crc ^ byte) & 0xFF];
++    crc = ~crc;
++    printf("ROM's CRC32C: %08X\n", crc);
++    return crc == 0x96F49400 || crc == 0xBB434787;
++}
++
+ int main(int argc, char* argv[]) {
+-    return zapd_report(argc, argv, nullptr, nullptr);
++    if (getenv("ZAPD_PROGRESS") == nullptr)
++        return zapd_report(argc, argv, nullptr, nullptr);
++
++    // For a launcher's screen: only a whole ROM, and how many files of how many are done
++    for (int i = 1; i + 1 < argc; i++) {
++        if (!strcmp(argv[i], "-b") && !KnownRom(argv[i + 1])) {
++            fprintf(stderr, "Not one of the ROMs that this game takes, or not a whole one\n");
++            return 2;
++        }
++    }
++    std::atomic<size_t> done = 0, total = 0;
++    std::atomic<bool> over = false;
++    std::thread report([&] {
++        while (!over) {
++            printf("P %zu %zu\n", done.load(), total.load());
++            fflush(stdout);
++            std::this_thread::sleep_for(std::chrono::milliseconds(500));
++        }
++    });
++    int code = zapd_report(argc, argv, &done, &total);
++    over = true;
++    report.join();
++    return code;
+ }
