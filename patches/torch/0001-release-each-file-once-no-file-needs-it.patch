@@ -10,7 +10,7 @@ index d73b616..2f0641f 100644
  
      if (!this->NodeHasChanges(this->gCurrentFile) && !this->gNodeForceProcessing) {
          return;
-@@ -1296,6 +1297,69 @@ void Companion::ProcessFile(YAML::Node root, std::atomic<size_t>& assetCount) {
+@@ -1296,6 +1297,72 @@ void Companion::ProcessFile(YAML::Node root, std::atomic<size_t>& assetCount) {
      ProcessExportFile();
  }
  
@@ -33,6 +33,9 @@ index d73b616..2f0641f 100644
 +            } else if (list && line.compare(first, 2, "- ") == 0) {
 +                auto name = line.substr(first + 2);
 +                name.erase(name.find_last_not_of(" \r") + 1);
++                if (name.size() > 1 && (name.front() == '"' || name.front() == '\'')) {
++                    name = name.substr(1, name.size() - 2);
++                }
 +                this->gExternalRefs[(this->gSourceDirectory / name).generic_string()]++;
 +            } else {
 +                list = false;
@@ -80,7 +83,7 @@ index d73b616..2f0641f 100644
  std::vector<fs::directory_entry> Companion::GetAssetYMLs(YAML::Node& rom) const {
      if (!this->gSingleYMLPath.empty()) {
          std::vector<fs::directory_entry> single;
-@@ -1634,6 +1698,10 @@ void Companion::Process(std::atomic<size_t>& assetCount) {
+@@ -1634,6 +1701,10 @@ void Companion::Process(std::atomic<size_t>& assetCount) {
      }
  
      std::vector<fs::directory_entry> entries = GetAssetYMLs(rom);
@@ -91,7 +94,7 @@ index d73b616..2f0641f 100644
  
      for (const auto& entry : entries) {
          if (entry.is_directory()) {
-@@ -1775,6 +1843,9 @@ void Companion::Process(std::atomic<size_t>& assetCount) {
+@@ -1775,6 +1846,9 @@ void Companion::Process(std::atomic<size_t>& assetCount) {
                      }
                  }
              }
@@ -101,7 +104,7 @@ index d73b616..2f0641f 100644
          }
      }
  
-@@ -2488,6 +2559,7 @@ std::optional<YAML::Node> Companion::AddSubFileAsset(YAML::Node asset, std::stri
+@@ -2488,6 +2562,7 @@ std::optional<YAML::Node> Companion::AddSubFileAsset(YAML::Node asset, std::stri
      auto oldCompressionType = this->gCurrentCompressionType;
      auto oldCompressedSize = this->gCurrentCompressedSize;
      this->gSubFileList.push_back(newFileName);
