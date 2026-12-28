@@ -152,7 +152,7 @@ torch() {
         for d in "$other"/_deps/*-src; do deps+=("-DFETCHCONTENT_SOURCE_DIR_$(basename "${d%-src}" | tr a-z A-Z)=$d"); done
     done
     cmake -S "$SRC/Torch" -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_STANDALONE=ON -DBUILD_MK64=OFF -DBUILD_SF64=OFF \
-        -DBUILD_PM64=OFF -DBUILD_FZERO=OFF -DBUILD_BK64=OFF -DBUILD_MARIO_ARTIST=OFF -DBUILD_NAUDIO=OFF -DBUILD_OOT=OFF \
+        -DBUILD_PM64=OFF -DBUILD_FZERO=OFF -DBUILD_BK64=OFF -DBUILD_MARIO_ARTIST=OFF -DBUILD_NAUDIO=ON -DBUILD_OOT=OFF \
         ${deps[@]+"${deps[@]}"} "$@"
     cmake --build "$dir" -j "$JOBS" --target torch
 }
