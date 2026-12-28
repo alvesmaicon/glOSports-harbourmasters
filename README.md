@@ -1,10 +1,10 @@
 # Ship of Harkinian, 2 Ship 2 Harkinian and Ghostship for goodluckOS
 
-HarbourMasters' PC ports [Ship of Harkinian](https://github.com/HarbourMasters/Shipwright) 9.3.0 (Ocarina of Time), [2 Ship 2 Harkinian](https://github.com/HarbourMasters/2ship2harkinian) 5.0.1 (Majora's Mask) and [Ghostship](https://github.com/HarbourMasters/Ghostship) 3.0.0 (Super Mario 64), natively on the GA36-MB (Allwinner A33, 32-bit ARM, Mali-400, 512 MB of RAM) under [goodluckOS](https://github.com/CodeZombie/goodluckOS). Their renderer needs OpenGL ES 3, which the Mali-400 lacks, so this port brings one written for OpenGL ES 2, a fix for 32-bit builds (the sky, the logo and the text went missing) and audio fixes. At 480p, Ship of Harkinian runs at 20 FPS and Ghostship at 30, the cartridges' frame rates.
+HarbourMasters' PC ports [Ship of Harkinian](https://github.com/HarbourMasters/Shipwright) 9.3.0 (Ocarina of Time), [2 Ship 2 Harkinian](https://github.com/HarbourMasters/2ship2harkinian) 5.0.1 (Majora's Mask) and [Ghostship](https://github.com/HarbourMasters/Ghostship) 3.0.0 (Super Mario 64), natively on the GA36-MB (Allwinner A33, 32-bit ARM, Mali-400, 512 MB of RAM) under [goodluckOS](https://github.com/CodeZombie/goodluckOS). Their renderer needs OpenGL ES 3, which the Mali-400 lacks, so this port brings one written for OpenGL ES 2, a fix for 32-bit builds (the sky, the logo and the text went missing) and audio fixes. At 480p, Ship of Harkinian runs at 20 FPS and Ghostship at 30 with ARM's Mali driver, the cartridges' frame rates, or between 20 and 30 with Mesa.
 
 **Nothing of the games is in this repository.** You supply your own ROM, in a version the port supports: for Ship of Harkinian N64 1.0 to 1.2 or PAL, or GameCube, Master Quest included; for 2 Ship 2 Harkinian the N64 USA version; for Ghostship the N64 USA or Japan version (not the European one).
 
-Status: work in progress. The Zelda ports have been played on a GA36-MB (A33) and an R36H (RK3326), Ghostship so far on one GA36-MB, from a USA ROM and with ARM's Mali driver.
+Status: work in progress. The Zelda ports have been played on a GA36-MB (A33) and an R36H (RK3326), Ghostship so far on one GA36-MB, from a USA ROM, with ARM's Mali driver and with Mesa.
 
 ## Installing
 
