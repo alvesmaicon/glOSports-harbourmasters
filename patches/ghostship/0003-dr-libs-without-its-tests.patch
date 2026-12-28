@@ -1,0 +1,12 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1f4c038..261be35 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -435,6 +435,7 @@ FetchContent_Declare(
+     dr_libs
+     GIT_REPOSITORY https://github.com/mackron/dr_libs.git
+     GIT_TAG da35f9d6c7374a95353fd1df1d394d44ab66cf01
++    GIT_SUBMODULES "" # its tests' miniaudio, 330 MB of history
+ )
+ FetchContent_MakeAvailable(dr_libs)
+ 

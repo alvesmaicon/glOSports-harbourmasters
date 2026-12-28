@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The apps' own icons, which the App Installer needs in the zip (the scraper puts the game's cover over them):
-app/soh/icon.png, an ocarina on a field by day, and app/2ship/icon.png, a moon over hills by night. 240x160, pixel art
-drawn at 1/4 size and scaled up. Needs Pillow.
+app/soh/icon.png, an ocarina on a field by day, app/2ship/icon.png, a moon over hills by night, and
+app/ghostship/icon.png, a ghost of a sailing ship at sea. 240x160, pixel art drawn at 1/4 size and scaled up. Needs Pillow.
   tools/icons.py
 """
 import math
@@ -75,3 +75,31 @@ for cx, cy, r in ((30, 12, 2), (38, 19, 3), (36, 10, 1), (29, 20, 1)):
 hills(px, ((44, 40, 82), (38, 34, 74)), 27, 3, 7.0, 1.1)
 hills(px, ((26, 24, 52), (22, 20, 46)), 32, 2, 5.0, 2.6)
 save(img, "app/2ship/icon.png")
+
+# dusk at sea: a pale ship (hull, two masts, torn sails) over dark water with its reflection
+img, px = canvas((24, 40, 86), (92, 132, 168))
+for x, y in ((6, 5), (15, 3), (24, 8), (47, 4), (54, 9), (10, 12), (38, 2)):
+    put(px, x, y, (222, 236, 250))
+pale, shade, dark = (214, 240, 238), (150, 198, 206), (84, 128, 150)
+for y in range(26, 32):
+    for x in range(14 + (y - 26), 47 - (y - 26)):
+        put(px, x, y, pale if y < 28 else shade if y < 30 else dark)
+for x in (44, 45, 46, 47, 48, 49):
+    put(px, x, 26 - (x - 44) // 2, pale)
+for mast, top in ((23, 6), (36, 9)):
+    for y in range(top, 26):
+        put(px, mast, y, dark)
+    for k, (y0, half) in enumerate(((top + 2, 4), (top + 8, 6))):
+        for y in range(y0, y0 + 5):
+            for x in range(mast - half, mast + half + 1):
+                torn = y == y0 + 4 and (x + k) % 3 == 0
+                if x != mast and not torn:
+                    put(px, x, y, pale if x < mast + 2 else shade)
+for x in range(17, 44, 5):
+    put(px, x, 28, (40, 66, 96))
+for y in range(32, H):
+    for x in range(W):
+        wave = (x + 2 * y) % 9 < 2 and y % 2 == 0
+        near = 20 + (y - 32) < x < 42 - (y - 32) and (x + y) % 3 == 0
+        put(px, x, y, (128, 176, 192) if near else (44, 84, 124) if wave else (26, 56, 96))
+save(img, "app/ghostship/icon.png")

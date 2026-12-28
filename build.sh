@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Ocarina of Time (Ship of Harkinian) and Majora's Mask (2 Ship 2 Harkinian) for goodluckOS, without the games.
-#   ./build.sh [oot|mm] assets    the port's o2r, and the game's from the rom in out/roms/<oot|mm>
-#   ./build.sh [oot|mm] game      the armhf binary, with the GLES2 renderer (patches/lus)
-#   ./build.sh [oot|mm] libs      the libraries it needs that goodluckOS lacks, into libs/
-#   ./build.sh [oot|mm] pack      launcher and assets/ into the folder, and <port>.tar for HOME/ports
-#   ./build.sh [oot|mm] app       the App Installer's zip, out/<App>-<version>.zip, from out/<port> (game, assets and
-#                                 libs first): no game in it; the player's ROM is extracted on the console, by the game.
-#                                 APP_VERSION: default git describe
-#   ./build.sh [oot|mm] native    the same game for this machine (64-bit), in out/native/<port>
-#   ./build.sh [oot|mm] shot [s]  the binary under qemu-arm on Xvfb (llvmpipe, GLES2), screenshots in out/shots/<port>
-#   ./build.sh [oot|mm]           assets, game, libs and pack
-# oot is the default; its port is soh, mm's is 2ship. Output in out/<port>.
+# Ocarina of Time (Ship of Harkinian), Majora's Mask (2 Ship 2 Harkinian) and Super Mario 64 (Ghostship) for goodluckOS,
+# without the games.
+#   ./build.sh [oot|mm|sm64] assets    the port's o2r, and the game's from the rom in out/roms/<game>
+#   ./build.sh [oot|mm|sm64] game      the armhf binary, with the GLES2 renderer (patches/lus)
+#   ./build.sh [oot|mm|sm64] libs      the libraries it needs that goodluckOS lacks, into libs/
+#   ./build.sh [oot|mm|sm64] pack      launcher and assets/ into the folder, and <port>.tar for HOME/ports
+#   ./build.sh [oot|mm|sm64] app       the App Installer's zip, out/<App>-<version>.zip, from out/<port> (game, assets and
+#                                      libs first): no game in it; the player's ROM is extracted on the console, by the game.
+#                                      APP_VERSION: default git describe
+#   ./build.sh [oot|mm|sm64] native    the same game for this machine (64-bit), in out/native/<port>
+#   ./build.sh [oot|mm|sm64] shot [s]  the binary under qemu-arm on Xvfb (llvmpipe, GLES2), screenshots in out/shots/<port>
+#   ./build.sh [oot|mm|sm64]           assets, game, libs and pack
+# oot is the default; its port is soh, mm's is 2ship, sm64's is ghostship. Output in out/<port>.
 # Runs in the glosports-harbourmasters image (Dockerfile; shot in tools/shot.Dockerfile's), sources and build trees in
-# the harbourmasters-work volume.
+# the harbourmasters-work volume, or in the folder HM_WORK names (an absolute path, for a full Docker disk).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -24,20 +25,30 @@ if [ ! -f /.dockerenv ]; then
         docker image inspect $IMAGE-shot >/dev/null 2>&1 || docker build -t $IMAGE-shot -f "$HERE/tools/shot.Dockerfile" "$HERE/tools"
         IMAGE=$IMAGE-shot ;;
     esac
-    exec docker run --rm -i -v "$HERE:/repo" -v harbourmasters-work:/work -e GL_JOBS -e ZELDA_ELF -e SHOTS -e ZELDA_GLES2 \
+    exec docker run --rm -i -v "$HERE:/repo" -v "${HM_WORK:-harbourmasters-work}:/work" -e GL_JOBS -e ZELDA_ELF -e SHOTS -e ZELDA_GLES2 \
         -e LUS_TEXLOG -e APP_VERSION $IMAGE /repo/build.sh "$@"
 fi
 
 GAME=oot
-case "${1:-}" in oot | mm) GAME=$1; shift ;; esac
+case "${1:-}" in oot | mm | sm64) GAME=$1; shift ;; esac
+# a folder of the Mac's as /work belongs to another user in the container
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
 
 W=/work/zelda
+LUS=("$HERE"/patches/lus/*.patch)
 case $GAME in
     oot) PORT=soh URL=https://github.com/HarbourMasters/Shipwright.git TAG=9.3.0 REV=ecd889c2
         SRC=$W/src/Shipwright BLD=$W/build TARGET=soh ELF=soh/soh.elf DEPS= ;;
     mm) PORT=2ship URL=https://github.com/HarbourMasters/2ship2harkinian.git TAG=5.0.1 REV=8a24047f
         SRC=$W/src/2ship2harkinian BLD=$W/build-mm TARGET=2ship ELF=mm/2s2h.elf
         DEPS=-DCMAKE_PROJECT_2s2h_INCLUDE=$HERE/cmake/2ship-deps.cmake ;;
+    # its libultraship is newer: the first two patches have their own version. No mods' compiler (TinyCC) nor mods' server
+    # CMP0126: without it the first configure of a tree names the settings gControlNav, the next ones gSettings.ControlNav
+    sm64) PORT=ghostship URL=https://github.com/HarbourMasters/Ghostship.git TAG=3.0.0 REV=deb091c2
+        SRC=$W/src/Ghostship BLD=$W/build-sm64 TARGET=Ghostship ELF=Ghostship
+        LUS=("$HERE"/patches/lus-ghostship/*.patch "$HERE"/patches/lus/0003-*.patch)
+        DEPS="-DCMAKE_PROJECT_Ghostship_INCLUDE=$HERE/cmake/2ship-deps.cmake -DENABLE_SCRIPTING=OFF -DUSE_SATELLA=OFF -DUSE_NETWORKING=OFF
+            -DCMAKE_POLICY_DEFAULT_CMP0126=NEW" ;;
 esac
 OUT=/repo/out/$PORT
 ROMS=/repo/out/roms/$GAME
@@ -54,18 +65,24 @@ source_tree() {
     [ "$(git -C "$SRC" rev-parse --short=8 HEAD)" = $REV ] || { echo "$PORT is not at $REV" >&2; exit 1; }
     git -C "$SRC" submodule update --init --depth 1 -q
     apply_patches "$SRC" "$HERE"/patches/$PORT/*.patch
-    apply_patches "$SRC/libultraship" "$HERE"/patches/lus/*.patch
-    if [ $GAME = oot ]; then apply_patches "$SRC/torch" "$HERE"/patches/torch/*.patch; fi
+    apply_patches "$SRC/libultraship" "${LUS[@]}"
+    case $GAME in
+        oot) apply_patches "$SRC/torch" "$HERE"/patches/torch/*.patch ;;
+        sm64) apply_patches "$SRC/Torch" "$HERE"/patches/torch/*.patch "$HERE"/patches/torch-program/*.patch ;;
+    esac
 }
 
-# Patches $2... onto the tree $1; when one changed since it was applied, start again from a clean tree
+# Patches $2... onto the tree $1, from a clean one, unless they are the ones it already has
 apply_patches() {
-    local tree=$1 p; shift
-    for p in "$@"; do
-        git -C "$tree" apply --reverse --check "$p" 2>/dev/null && continue
-        git -C "$tree" apply --check "$p" 2>/dev/null || { git -C "$tree" checkout -q -- .; apply_patches "$tree" "$@"; return; }
-        git -C "$tree" apply "$p"
-    done
+    local tree=$1 p sum stamp; shift
+    stamp=$(git -C "$tree" rev-parse --absolute-git-dir)/goodluck-patches
+    sum=$(cat "$@" | sha256sum)
+    [ "$(cat "$stamp" 2>/dev/null)" != "$sum" ] || return 0
+    rm -f "$stamp"
+    git -C "$tree" checkout -q -- .
+    git -C "$tree" clean -q -fd
+    for p in "$@"; do git -C "$tree" apply "$p" || { echo "${p##*/} does not apply" >&2; exit 1; }; done
+    echo "$sum" > "$stamp"
 }
 
 toolchain() {
@@ -111,8 +128,33 @@ assets() {
             cp "$SRC/mm/2ship.o2r" "$OUT/"
             [ -z "$rom" ] || cp "$SRC/mm/mm.o2r" "$OUT/"
             ;;
+        sm64)
+            # Torch by itself: it packs port/ (with the patched shaders) and extracts the ROM, as it does on the console
+            local rom
+            rom=$(ls "$ROMS"/*.z64 2>/dev/null | head -1) || true
+            torch "$BLD/torch-native"
+            cp -r "$SRC/libultraship/src/fast/shaders/." "$SRC/port/shaders/"
+            rm -f "$OUT"/*.o2r
+            (cd "$SRC" && "$BLD/torch-native/torch" pack port "$OUT/ghostship.o2r" o2r -u $TAG)
+            if [ -n "$rom" ]; then "$BLD/torch-native/torch" o2r "$rom" -s "$SRC" -d "$OUT" -u $TAG
+            else echo "no rom in $ROMS: only ghostship.o2r" >&2; fi
+            ;;
     esac
     ls -l "$OUT"/*.o2r
+}
+
+# Torch as a program of its own, for Super Mario 64 only, built in $1 with the options that follow
+torch() {
+    local dir=$1 other d deps=(); shift
+    # with the libraries that the other build trees have downloaded
+    for other in "$BLD/armhf" "$BLD/torch-native"; do
+        [ "$other" != "$dir" ] && [ -f "$other/build.ninja" ] || continue
+        for d in "$other"/_deps/*-src; do deps+=("-DFETCHCONTENT_SOURCE_DIR_$(basename "${d%-src}" | tr a-z A-Z)=$d"); done
+    done
+    cmake -S "$SRC/Torch" -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_STANDALONE=ON -DBUILD_MK64=OFF -DBUILD_SF64=OFF \
+        -DBUILD_PM64=OFF -DBUILD_FZERO=OFF -DBUILD_BK64=OFF -DBUILD_MARIO_ARTIST=OFF -DBUILD_NAUDIO=OFF -DBUILD_OOT=OFF \
+        ${deps[@]+"${deps[@]}"} "$@"
+    cmake --build "$dir" -j "$JOBS" --target torch
 }
 
 # libultraship wants a system libzip; the console has none, and Debian's pulls in GnuTLS. Static, zlib only.
@@ -137,17 +179,23 @@ game() {
     toolchain
     build_libzip
     cmake -S "$SRC" -B "$BLD/armhf" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$COMMON/armhf.cmake" -DCMAKE_PREFIX_PATH="$PREFIX" \
-        -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$ARMFLAGS" -DCMAKE_CXX_FLAGS="$ARMFLAGS" -DUSE_OPENGLES=ON -DUSE_GLES2=${ZELDA_GLES2:-ON} $DEPS
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$ARMFLAGS -isystem $PREFIX/include" \
+        -DCMAKE_CXX_FLAGS="$ARMFLAGS -isystem $PREFIX/include" -DUSE_OPENGLES=ON -DUSE_GLES2=${ZELDA_GLES2:-ON} $DEPS
     cmake --build "$BLD/armhf" -j "$JOBS" --target $TARGET -- -k 0
     cp "$BLD/armhf/$ELF" "$OUT/"
     arm-linux-gnueabihf-strip "$OUT/$(basename $ELF)"
+    if [ $GAME = sm64 ]; then
+        torch "$BLD/torch-armhf" -DCMAKE_TOOLCHAIN_FILE="$COMMON/armhf.cmake" -DCMAKE_C_FLAGS="$ARMFLAGS" -DCMAKE_CXX_FLAGS="$ARMFLAGS"
+        cp "$BLD/torch-armhf/torch" "$OUT/"
+        arm-linux-gnueabihf-strip "$OUT/torch"
+    fi
 }
 
 # Both ports refuse to start without an assets/ folder beside the binary, even with their o2r ready; the full
 # one (the extractor's xml) only matters for extracting on the console. SoH also reads its config.yml.
 port_assets() {
     mkdir -p "$1/assets"
-    [ $GAME = mm ] || cp "$SRC/soh/assets/yml/config.yml" "$1/assets/"
+    [ $GAME != oot ] || cp "$SRC/soh/assets/yml/config.yml" "$1/assets/"
 }
 
 # The same game for the build machine (64-bit, its own GL), to tell 32-bit bugs from renderer ones
@@ -168,6 +216,7 @@ SYSTEM_LIBS=" ld-linux-armhf.so.3 libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0
 # Copy each NEEDED library (and its own NEEDED, recursively) that goodluckOS doesn't ship
 libs() {
     local queue=("$OUT/$(basename $ELF)") seen=" " f lib path
+    [ $GAME != sm64 ] || queue+=("$OUT/torch")
     rm -rf "$OUT/libs"; mkdir -p "$OUT/libs"
     while [ ${#queue[@]} -gt 0 ]; do
         f=${queue[0]}; queue=("${queue[@]:1}")
@@ -222,7 +271,7 @@ shot() {
 # soh's Torch yml as one zip, unpacked for the ROM's version only), the setup screen, app/common.sh and app/<port>/
 build_app() {
     local folder a v bad zip f
-    case $GAME in oot) folder=ShipOfHarkinian ;; mm) folder=2Ship2Harkinian ;; esac
+    case $GAME in oot) folder=ShipOfHarkinian ;; mm) folder=2Ship2Harkinian ;; sm64) folder=Ghostship ;; esac
     a=/repo/out/app/$folder
     [ -f "$OUT/$(basename $ELF)" ] && [ -d "$OUT/libs" ] || { echo "no out/$PORT: ./build.sh $GAME game, assets and libs first"; exit 1; }
     rm -rf "$a"
@@ -235,6 +284,10 @@ build_app() {
             cp -r "$SRC/mm/assets/xml" "$a/assets/" ;;
         oot) cp "$SRC/soh/assets/yml/config.yml" "$a/assets/"
             (cd "$SRC/soh/assets/yml" && rm -f "$a/assets-yml.zip" && zip -q -r -9 "$a/assets-yml.zip" . -x config.yml) ;;
+        sm64) cp "$OUT/torch" "$a/"
+            cp "$SRC/Torch/LICENSE" "$a/licenses/LICENSE.torch.txt"
+            sed -i "s/@TAG@/$TAG/" "$a/ghostship.sh"
+            (cd "$SRC" && zip -q -r -9 "$a/assets/ymls.zip" config.yml assets/ymls) ;;
     esac
     arm-linux-gnueabihf-gcc $ARMFLAGS -O2 -Wall -D_REENTRANT -I/usr/include/SDL2 "$HERE/native/setup.c" -o "$a/setup" \
         -lSDL2 -lSDL2_ttf
@@ -244,8 +297,10 @@ build_app() {
     cp "$HERE"/licenses/*.txt "$a/licenses/"
     cp "$SRC/libultraship/LICENSE" "$a/licenses/LICENSE.libultraship.txt"
     [ ! -f "$SRC/LICENSE" ] || cp "$SRC/LICENSE" "$a/licenses/LICENSE.$PORT.txt"
+    [ ! -f "$SRC/LICENSE.md" ] || cp "$SRC/LICENSE.md" "$a/licenses/LICENSE.$PORT.txt"
     cp "$COMMON/libzip-src/LICENSE" "$a/licenses/LICENSE.libzip.txt"
     for f in "$a"/libs/*; do
+        [ -e "$f" ] || continue # (Ghostship needs none)
         f=$(dpkg -S "$(basename "$f")" 2>/dev/null | grep ':armhf:' | head -n 1 | cut -d: -f1)
         [ -z "$f" ] || cp "/usr/share/doc/$f:armhf/copyright" "$a/licenses/$f.copyright.txt" 2>/dev/null ||
             cp "/usr/share/doc/$f/copyright" "$a/licenses/$f.copyright.txt"
@@ -278,5 +333,5 @@ case "${1:-all}" in
     shot) shot "${2:-}" ;;
     app) build_app ;;
     all) assets; game; libs; pack ;;
-    *) echo "usage: $0 [oot|mm] [assets|game|libs|pack|app|native|shot [seconds]]" >&2; exit 1 ;;
+    *) echo "usage: $0 [oot|mm|sm64] [assets|game|libs|pack|app|native|shot [seconds]]" >&2; exit 1 ;;
 esac

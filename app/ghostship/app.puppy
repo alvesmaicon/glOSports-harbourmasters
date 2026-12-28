@@ -1,0 +1,10 @@
+# Ghostship for goodluckOS's App Installer; build.sh fills in the version. Its first start makes the game's assets from
+# the player's own ROM, found in HOME.
+[ENTRY]
+CATEGORY=Games
+NAME=Super Mario 64
+DESCRIPTION=Ghostship, from your own ROM: put it in HOME and open this
+DESCRIPTION_pt-BR=Ghostship, da sua própria ROM: coloque na HOME e abra aqui
+COMMAND=sh ghostship.sh
+ICON=icon.png
+VERSION=@VERSION@

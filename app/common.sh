@@ -1,4 +1,4 @@
-# common.sh: what both apps' launchers share, sourced in the app's folder once they set PORT (soh, 2ship), ELF, TITLE,
+# common.sh: what the apps' launchers share, sourced in the app's folder once they set PORT (soh, 2ship, ghostship), ELF, TITLE,
 # O2RS (the archives a ROM makes), CONFIG (the port's settings file) and KEEP (what of an older HOME/ports/<port> is
 # the player's). The game makes its assets from the player's ROM by itself, in its ROM Extraction window, when it is
 # started with the ROM: this finds the ROM in HOME first (by the CRC in its header, the version the port reads), or the
@@ -25,6 +25,11 @@ The ROM in %s could not be unpacked: is the zip whole? = Não deu para descompac
 Press any button to go back = Aperte qualquer botão para voltar
 the N64 USA version (1.0) or the GameCube USA one = a versão de N64 americana (1.0) ou a de GameCube americana
 N64 1.0 to 1.2 or PAL, GameCube or Master Quest = N64 1.0 a 1.2 ou PAL, GameCube ou Master Quest
+the N64 USA or Japan version = a versão de N64 americana ou a japonesa (a europeia não serve)
+Taking the game out of your ROM = Tirando o jogo da sua ROM
+Your game is ready! = O seu jogo está pronto!
+The memory ran out. Restart the console and open this again. = Faltou memória. Reinicie o console e abra aqui de novo.
+The game could not be taken out of the ROM. The log is HOME/logs/%s. = Não deu para tirar o jogo da ROM. O registro está em HOME/logs/%s.
 LANG
 }
 
@@ -131,6 +136,8 @@ start() {
     # the port's own part of the extraction, for this ROM's version (soh: Torch's yml, one folder of many)
     command -v prepare > /dev/null && prepare "$(echo "$_line" | cut -d ' ' -f 2)"
     echo "$(date '+%F %T') extracting $_file${_entry:+ ($_entry)}: $_line" >> "$HOME/logs/$PORT-import.log"
-    play "$_rom"
+    # the port's own extraction, before the game opens (ghostship), or the game's
+    if command -v extract > /dev/null; then extract "$_rom" "$(echo "$_line" | cut -d ' ' -f 2)" && play
+    else play "$_rom"; fi
     rm -f "$data"/rom.*
 }

@@ -1,0 +1,56 @@
+diff --git a/src/Companion.cpp b/src/Companion.cpp
+index 1de885f..ca43709 100644
+--- a/src/Companion.cpp
++++ b/src/Companion.cpp
+@@ -1411,6 +1411,24 @@ std::vector<fs::directory_entry> Companion::GetAssetYMLs(YAML::Node& rom) const
+     return Torch::getRecursiveEntries(this->gAssetPath, this->gCommonAssetPath);
+ }
+ 
++// A .v64 (byte-swapped) or .n64 (little-endian) dump in the .z64 order that the hashes and offsets are for
++static void ToBigEndian(std::vector<uint8_t>& rom) {
++    if (rom.size() < 4 || rom.size() % 4 != 0) {
++        return;
++    }
++    const bool v64 = rom[0] == 0x37 && rom[1] == 0x80;
++    const bool n64 = rom[0] == 0x40 && rom[1] == 0x12;
++    for (size_t i = 0; (v64 || n64) && i < rom.size(); i += 4) {
++        if (n64) {
++            std::swap(rom[i], rom[i + 3]);
++            std::swap(rom[i + 1], rom[i + 2]);
++        } else {
++            std::swap(rom[i], rom[i + 1]);
++            std::swap(rom[i + 2], rom[i + 3]);
++        }
++    }
++}
++
+ void Companion::Process(std::atomic<size_t>& assetCount) {
+     this->gAssetCounter = &assetCount;
+     // gAssetTotal is set by the caller (port-side) if progress reporting is needed
+@@ -1431,6 +1449,7 @@ void Companion::Process(std::atomic<size_t>& assetCount) {
+             std::ifstream input(this->gRomPath.value(), std::ios::binary);
+             this->gRomData = std::vector<uint8_t>(std::istreambuf_iterator(input), {});
+             input.close();
++            ToBigEndian(this->gRomData);
+         }
+ 
+         this->gCartridge = std::make_shared<N64::Cartridge>(this->gRomData);
+@@ -1758,7 +1777,18 @@ void Companion::Process(std::atomic<size_t>& assetCount) {
+         this->CountExternalRefs(entries);
+     }
+ 
++    // For a launcher's screen: how many files of how many are done, and no line in the log for each asset
++    const bool progress = std::getenv("TORCH_PROGRESS") != nullptr;
++    size_t fileCount = 0;
++    if (progress) {
++        spdlog::set_level(spdlog::level::warn);
++    }
++
+     for (const auto& entry : entries) {
++        if (progress) {
++            std::printf("P %zu %zu\n", fileCount++, entries.size());
++            std::fflush(stdout);
++        }
+         if (entry.is_directory()) {
+             continue;
+         }

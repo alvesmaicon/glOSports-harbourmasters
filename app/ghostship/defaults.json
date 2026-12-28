@@ -1,0 +1,11 @@
+{
+    "CVars": {
+        "gSettings": {
+            "ControlNav": 1,
+            "InterpolationFPS": 30,
+            "LowResMode": 0,
+            "TextureFilter": 1
+        }
+    },
+    "ConfigVersion": 1
+}
