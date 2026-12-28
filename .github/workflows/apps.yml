@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        game: [oot, mm]
+        game: [oot, mm, sm64]
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -66,4 +66,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" \
-            --title "Ship of Harkinian and 2 Ship 2 Harkinian ${GITHUB_REF_NAME#v} for goodluckOS" --notes-file RELEASE.md
+            --title "Ship of Harkinian, 2 Ship 2 Harkinian and Ghostship ${GITHUB_REF_NAME#v} for goodluckOS" --notes-file RELEASE.md
